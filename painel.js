@@ -3,37 +3,127 @@ const ID='__painel_universal__';
 let old=document.getElementById(ID);
 if(old){old.remove();return}
 
-// 🔍 DETECÇÃO — mostra resultado DIRETO na tela, não só no console
-function detectTarget(){
-  const selectors = [
-    'video', 'video[playsinline]', 'video[autoplay]',
-    'canvas', 'img[src*="blob:"]', 'img[role="img"]'
-  ];
-  for(let s of selectors){
-    const el = document.querySelector(s);
-    if(el) return {el, tipo:el.tagName, seletor:s};
+// ==========================================
+// 🎬 SISTEMA DE STREAM DE VÍDEO
+// ==========================================
+let canvas=null,ctx=null,stream=null;
+let targetVideo=null;
+let sourceImage=null;
+let animationId=null;
+
+// Cria o canvas invisível que vai gerar o vídeo
+function initCanvas(){
+  if(canvas)return;
+  canvas=document.createElement('canvas');
+  canvas.width=640;
+  canvas.height=480;
+  canvas.style.position='fixed';
+  canvas.style.left='-9999px';
+  canvas.style.top='-9999px';
+  document.body.appendChild(canvas);
+  ctx=canvas.getContext('2d');
+}
+
+// Começa a transmitir o desenho do canvas como vídeo
+function startStream(){
+  try{
+    initCanvas();
+    if(stream)stopStream();
+    stream=canvas.captureStream(30); // 30fps
+    
+    // Encontra o elemento de vídeo da página e substitui a fonte
+    findAndReplaceVideo();
+    
+    atualizarStatus('✅ Stream ativo! O site vê como câmera');
+    return true;
+  }catch(e){
+    atualizarStatus('❌ Erro ao criar stream: '+e.message);
+    return false;
   }
-  return {el:document.body, tipo:'Nenhum encontrado', seletor:'body'};
 }
 
-// 📐 PEGA DIMENSÕES
+// Para a transmissão
+function stopStream(){
+  if(animationId)cancelAnimationFrame(animationId);
+  animationId=null;
+  stream=null;
+  targetVideo=null;
+}
+
+// Desenha a imagem no canvas a cada quadro
+function drawLoop(){
+  if(!ctx||!sourceImage){
+    animationId=requestAnimationFrame(drawLoop);
+    return;
+  }
+  
+  // Limpa o canvas
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  
+  // Desenha a imagem com posição, zoom e transparência
+  ctx.globalAlpha=opacityLevel/100;
+  
+  const imgRatio=sourceImage.naturalWidth/sourceImage.naturalHeight;
+  let drawW=canvas.width;
+  let drawH=canvas.height;
+  if(imgRatio>canvas.width/canvas.height){
+    drawH=canvas.width/imgRatio;
+  }else{
+    drawW=canvas.height*imgRatio;
+  }
+  
+  const sc=zoomLevel/100;
+  const w=drawW*sc,h=drawH*sc;
+  const x=(canvas.width-w)/2+offsetX;
+  const y=(canvas.height-h)/2+offsetY;
+  
+  ctx.drawImage(sourceImage,x,y,w,h);
+  ctx.globalAlpha=1;
+  
+  animationId=requestAnimationFrame(drawLoop);
+}
+
+// Encontra o vídeo da página e conecta
+function findAndReplaceVideo(){
+  const videos=document.querySelectorAll('video');
+  for(let v of videos){
+    if(!v.srcObject){
+      targetVideo=v;
+      v.srcObject=stream;
+      v.muted=true;
+      v.play().catch(e=>console.log('Auto-play bloqueado:',e));
+      return true;
+    }
+  }
+  return false;
+}
+
+// ==========================================
+// 🔍 DETECÇÃO E INTERFACE
+// ==========================================
+
+function detectTarget(){
+  const selectors=['video','video[playsinline]','video[autoplay]','canvas','img[src*="blob:"]','img[role="img"]'];
+  for(let s of selectors){
+    const el=document.querySelector(s);
+    if(el)return{el:el,tipo:el.tagName,seletor:s};
+  }
+  return{el:document.body,tipo:'Nenhum encontrado',seletor:'body'};
+}
+
 function getBounds(target){
-  if(!target||!target.el) return {w:window.innerWidth,h:window.innerHeight};
-  const rect = target.el.getBoundingClientRect();
-  return {
-    w: rect.width||window.innerWidth,
-    h: rect.height||window.innerHeight,
-    proporcao: (rect.width||1)/(rect.height||1)
-  };
+  if(!target||!target.el)return{w:window.innerWidth,h:window.innerHeight};
+  const rect=target.el.getBoundingClientRect();
+  return{w:rect.width||window.innerWidth,h:rect.height||window.innerHeight};
 }
 
-// 📱 MOSTRA STATUS NA TELA (funciona no celular!)
+// 📱 STATUS
 let statusDiv=document.createElement('div');
-statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:10px;z-index:2147483650;max-width:400px';
+statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:10px;z-index:2147483650;max-width:90vw';
 document.body.appendChild(statusDiv);
 function atualizarStatus(texto){statusDiv.textContent='📱 '+texto;}
 
-// 🎛️ PAINEL — maior e mais tocável no celular
+// 🎛️ PAINEL
 let F=document.createElement('div');
 F.id=ID;
 F.style.cssText='position:fixed;top:50px;right:10px;width:170px;padding:10px;background:rgba(0,0,0,0.88);border-radius:14px;color:white;z-index:2147483647;font-size:13px;font-family:sans-serif;box-shadow:0 4px 20px rgba(0,0,0,0.6);pointer-events:auto';
@@ -52,32 +142,21 @@ minBtn.onclick=()=>{
   isMinimized=!isMinimized;
   content.style.display=isMinimized?'none':'block';
   minBtn.innerText=isMinimized?'[+]':'Painel [−]';
-  F.style.width=isMinimized?'60px':'170px'
+  F.style.width=isMinimized?'60px':'170px';
 };
 
-// IMAGEM SOBREPOSTA
-let overlay=document.createElement('img');
-overlay.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:95vw;max-height:80vh;height:auto;width:auto;pointer-events:none;display:none;z-index:2147483646';
-document.body.appendChild(overlay);
-
-let offsetX=0,offsetY=0,zoomLevel=1,opacityLevel=75,noiseIntensity=0;
+// VARIÁVEIS GLOBAIS
+let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=75;
 let objectUrl=null;
-let alvo=null,limites=null;
+let alvo=null;
 
+// 🔄 ATUALIZA DETECÇÃO
 function refresh(){
   alvo=detectTarget();
-  limites=getBounds(alvo);
-  atualizarStatus(`Encontrado: ${alvo.tipo} | ${Math.round(limites.w)}×${Math.round(limites.h)}`);
+  atualizarStatus(`Encontrado: ${alvo.tipo} | Zoom:${zoomLevel}%`);
 }
 
-function updateTransform(){
-  overlay.style.left=`calc(50% + ${offsetX}px)`;
-  overlay.style.top=`calc(50% + ${offsetY}px)`;
-  overlay.style.opacity=opacityLevel/100;
-  overlay.style.transform=`translate(-50%, -50%) scale(${zoomLevel})`;
-}
-
-// CARREGAR POR URL
+// 📥 CARREGAR IMAGEM DA INTERNET
 let urlDiv=document.createElement('div');
 urlDiv.style.marginTop='6px';
 let urlInput=document.createElement('input');
@@ -89,7 +168,7 @@ urlInput.style.borderRadius='6px';
 urlInput.style.border='none';
 urlInput.style.fontSize='11px';
 let urlBtn=document.createElement('button');
-urlBtn.innerText='Carregar da Internet';
+urlBtn.innerText='📷 Usar Imagem';
 urlBtn.style.width='100%';
 urlBtn.style.marginTop='5px';
 urlBtn.style.padding='8px';
@@ -102,25 +181,23 @@ urlBtn.style.cursor='pointer';
 urlBtn.onclick=()=>{
   let url=urlInput.value.trim();
   if(!url){atualizarStatus('⚠️ Digite um link!');return;}
-  let testImg=new Image();
-  testImg.crossOrigin='anonymous';
-  testImg.onload=()=>{
-    overlay.src=url;
-    overlay.style.display='block';
-    refresh();
-    updateTransform();
-    atualizarStatus('✅ Imagem carregada!');
+  let img=new Image();
+  img.crossOrigin='anonymous';
+  img.onload=()=>{
+    sourceImage=img;
+    if(!animationId)drawLoop();
+    startStream();
   };
-  testImg.onerror=()=>atualizarStatus('❌ Link inválido!');
-  testImg.src=url;
+  img.onerror=()=>atualizarStatus('❌ Link inválido!');
+  img.src=url;
 };
 urlDiv.appendChild(urlInput);
 urlDiv.appendChild(urlBtn);
 content.appendChild(urlDiv);
 
-// CARREGAR DO CELULAR
+// 📥 CARREGAR DA GALERIA
 let btnPhoto=document.createElement('button');
-btnPhoto.innerText='📷 Da Galeria';
+btnPhoto.innerText='🖼️ Escolher da Galeria';
 btnPhoto.style.width='100%';
 btnPhoto.style.marginTop='8px';
 btnPhoto.style.padding='9px';
@@ -130,11 +207,29 @@ btnPhoto.style.background='#4CAF50';
 btnPhoto.style.color='white';
 btnPhoto.style.fontSize='12px';
 btnPhoto.style.cursor='pointer';
+btnPhoto.onclick=()=>{
+  let i=document.createElement('input');
+  i.type='file';i.accept='image/*';
+  i.onchange=e=>{
+    let f=e.target.files[0];
+    if(!f||!f.type.startsWith('image/'))return;
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+    objectUrl=URL.createObjectURL(f);
+    let img=new Image();
+    img.onload=()=>{
+      sourceImage=img;
+      if(!animationId)drawLoop();
+      startStream();
+    };
+    img.src=objectUrl;
+  };
+  i.click();
+};
 content.appendChild(btnPhoto);
 
-// BOTÃO REDIRECTECAR — ATUALIZA DETECÇÃO
+// 🔍 BOTÃO ATUALIZAR DETECÇÃO
 let detectBtn=document.createElement('button');
-detectBtn.innerText='🔍 Atualizar Detecção';
+detectBtn.innerText='🔍 Atualizar';
 detectBtn.style.width='100%';
 detectBtn.style.marginTop='8px';
 detectBtn.style.padding='8px';
@@ -144,10 +239,10 @@ detectBtn.style.background='#FF9800';
 detectBtn.style.color='white';
 detectBtn.style.fontSize='11px';
 detectBtn.style.cursor='pointer';
-detectBtn.onclick=()=>{refresh();atualizarStatus('🔍 Detecção atualizada!');};
+detectBtn.onclick=()=>{refresh();findAndReplaceVideo();};
 content.appendChild(detectBtn);
 
-// SETAS MAIORES PARA TOQUE NO CELULAR
+// ⬆️⬇️⬅️➡️ SETAS
 let arrowGrid=document.createElement('div');
 arrowGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px';
 content.appendChild(arrowGrid);
@@ -160,15 +255,14 @@ function createArrow(txt,cb){
   return b;
 }
 arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('▲',()=>{offsetY-=15;updateTransform()}));
+arrowGrid.appendChild(createArrow('▲',()=>{offsetY-=8;refresh();}));
 arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('◀️',()=>{offsetX-=15;updateTransform()}));
-arrowGrid.appendChild(createArrow('●',()=>{offsetX=0;offsetY=0;updateTransform()}));
-arrowGrid.appendChild(createArrow('▶️',()=>{offsetX+=15;updateTransform()}));
-arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('▼',()=>{offsetY+=15;updateTransform()}));
+arrowGrid.appendChild(createArrow('◀️',()=>{offsetX-=8;refresh();}));
+arrowGrid.appendChild(createArrow('●',()=>{offsetX=0;offsetY=0;refresh();}));
+arrowGrid.appendChild(createArrow('▶️',()=>{offsetX+=8;refresh();}));
+arrowGrid.appendChild(createArrow('▼',()=>{offsetY+=8;refresh();}));
 
-// SLIDERS
+// 🎚️ SLIDERS
 function createSlider(label,min,max,step,val,cb){
   let div=document.createElement('div');
   div.style.marginTop='8px';
@@ -188,9 +282,10 @@ function createSlider(label,min,max,step,val,cb){
   div.appendChild(l);div.appendChild(s);
   return div;
 }
-content.appendChild(createSlider('Zoom',50,200,5,100,v=>{zoomLevel=v/100;updateTransform()}));
-content.appendChild(createSlider('Transparência',10,100,5,75,v=>{opacityLevel=v;updateTransform()}));
+content.appendChild(createSlider('Zoom',50,200,5,100,v=>{zoomLevel=v;refresh();}));
+content.appendChild(createSlider('Transparência',10,100,5,75,v=>{opacityLevel=v;refresh();}));
 
+// 🔄 REDEFINIR
 let resetBtn=document.createElement('button');
 resetBtn.innerText='Redefinir';
 resetBtn.style.width='100%';
@@ -203,31 +298,15 @@ resetBtn.style.color='white';
 resetBtn.style.fontSize='11px';
 resetBtn.style.cursor='pointer';
 resetBtn.onclick=()=>{
-  offsetX=0;offsetY=0;zoomLevel=1;opacityLevel=75;
-  updateTransform();
-  atualizarStatus('↺ Redefinido!');
+  offsetX=0;offsetY=0;zoomLevel=100;opacityLevel=75;
+  sourceImage=null;
+  stopStream();
+  atualizarStatus('↺ Pronto para nova imagem');
 };
 content.appendChild(resetBtn);
 
-btnPhoto.onclick=()=>{
-  let i=document.createElement('input');
-  i.type='file';i.accept='image/*';
-  i.onchange=e=>{
-    let f=e.target.files[0];
-    if(!f||!f.type.startsWith('image/'))return;
-    if(objectUrl)URL.revokeObjectURL(objectUrl);
-    objectUrl=URL.createObjectURL(f);
-    overlay.src=objectUrl;
-    overlay.style.display='block';
-    refresh();
-    updateTransform();
-    atualizarStatus('✅ Foto carregada!');
-  };
-  i.click();
-};
-
-// INICIALIZA
+// 🚀 INICIALIZA
 refresh();
-atualizarStatus('✅ Painel pronto! Toque 🔍 para detectar');
+atualizarStatus('✅ Pronto! Escolha uma imagem');
 })();
   

@@ -381,4 +381,10 @@
             const zoomFactor = Math.max(1, zoomLevel);
             const scaledMax = baseMaxOffset / zoomFactor;
             offsetX = clampOffset(Math.round((dx / maxRadius) * scaledMax));
-      
+            offsetY = clampOffset(Math.round((dy / maxRadius) * scaledMax));
+            joyCoord.innerText = `${offsetX}, ${offsetY}`;
+            updateTransform();
+        }
+    }
+
+    function updateJoystick

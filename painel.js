@@ -377,5 +377,7 @@
         currentDy = dy;
         joyKnob.style.transition = draggingJoy ? 'none' : 'transform 0.12s ease';
         joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-        if (should
-                                          
+        if (shouldUpdate) {
+            const zoomFactor = Math.max(1, zoomLevel);
+            const scaledMax = baseMaxOffset / zoomFactor;
+                      

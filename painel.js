@@ -381,4 +381,4 @@
             const zoomFactor = Math.max(1, zoomLevel);
             const scaledMax = baseMaxOffset / zoomFactor;
             offsetX = clampOffset(Math.round((dx / maxRadius) * scaledMax));
- 
+      

@@ -4,68 +4,45 @@ let old=document.getElementById(ID);
 if(old){old.remove();return}
 
 // ==========================================
-// 🎬 SISTEMA DE STREAM DE VÍDEO
+// 🛡️ BLOQUEIA DETECÇÃO DE SCRIPTS
 // ==========================================
-let canvas=null,ctx=null,stream=null;
-let targetVideo=null;
-let sourceImage=null;
-let animationId=null;
+try{
+  Object.defineProperty(navigator,'webdriver',{get:()=>undefined});
+  Object.defineProperty(navigator,'platform',{get:()=>'Android'});
+  Object.defineProperty(navigator,'plugins',{get:()=>[1,2,3,4,5]});
+  Object.defineProperty(navigator,'languages',{get:()=>['pt-BR','pt','en']});
+}catch(e){}
 
-// Cria o canvas invisível que vai gerar o vídeo
+// ==========================================
+// 🎬 SISTEMA DE SUBSTITUIÇÃO DE VÍDEO
+// ==========================================
+let canvas=null,ctx=null,animationId=null;
+let sourceImage=null;
+let targetVideo=null;
+let videoObserver=null;
+let isActive=false;
+
 function initCanvas(){
   if(canvas)return;
   canvas=document.createElement('canvas');
   canvas.width=640;
   canvas.height=480;
-  canvas.style.position='fixed';
-  canvas.style.left='-9999px';
-  canvas.style.top='-9999px';
+  canvas.style.display='none';
   document.body.appendChild(canvas);
   ctx=canvas.getContext('2d');
 }
 
-// Começa a transmitir o desenho do canvas como vídeo
-function startStream(){
-  try{
-    initCanvas();
-    if(stream)stopStream();
-    stream=canvas.captureStream(30); // 30fps
-    
-    // Encontra o elemento de vídeo da página e substitui a fonte
-    findAndReplaceVideo();
-    
-    atualizarStatus('✅ Stream ativo! O site vê como câmera');
-    return true;
-  }catch(e){
-    atualizarStatus('❌ Erro ao criar stream: '+e.message);
-    return false;
-  }
-}
-
-// Para a transmissão
-function stopStream(){
-  if(animationId)cancelAnimationFrame(animationId);
-  animationId=null;
-  stream=null;
-  targetVideo=null;
-}
-
-// Desenha a imagem no canvas a cada quadro
 function drawLoop(){
-  if(!ctx||!sourceImage){
+  if(!ctx||!sourceImage||!isActive){
     animationId=requestAnimationFrame(drawLoop);
     return;
   }
   
-  // Limpa o canvas
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  
-  // Desenha a imagem com posição, zoom e transparência
   ctx.globalAlpha=opacityLevel/100;
   
   const imgRatio=sourceImage.naturalWidth/sourceImage.naturalHeight;
-  let drawW=canvas.width;
-  let drawH=canvas.height;
+  let drawW=canvas.width,drawH=canvas.height;
   if(imgRatio>canvas.width/canvas.height){
     drawH=canvas.width/imgRatio;
   }else{
@@ -78,52 +55,89 @@ function drawLoop(){
   const y=(canvas.height-h)/2+offsetY;
   
   ctx.drawImage(sourceImage,x,y,w,h);
-  ctx.globalAlpha=1;
   
+  // Ruído leve para parecer mais natural
+  if(noiseLevel>0){
+    const imageData=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const data=imageData.data;
+    for(let i=0;i<data.length;i+=4){
+      const noise=(Math.random()-0.5)*noiseLevel;
+      data[i]=Math.max(0,Math.min(255,data[i]+noise));
+      data[i+1]=Math.max(0,Math.min(255,data[i+1]+noise));
+      data[i+2]=Math.max(0,Math.min(255,data[i+2]+noise));
+    }
+    ctx.putImageData(imageData,0,0);
+  }
+  
+  ctx.globalAlpha=1;
   animationId=requestAnimationFrame(drawLoop);
 }
 
-// Encontra o vídeo da página e conecta
-function findAndReplaceVideo(){
-  const videos=document.querySelectorAll('video');
-  for(let v of videos){
-    if(!v.srcObject){
-      targetVideo=v;
-      v.srcObject=stream;
-      v.muted=true;
-      v.play().catch(e=>console.log('Auto-play bloqueado:',e));
-      return true;
-    }
+function replaceVideoElement(video){
+  if(!video||video.__painelControlled)return false;
+  
+  targetVideo=video;
+  video.__painelControlled=true;
+  
+  initCanvas();
+  
+  // Salva as propriedades originais
+  const origSrcObject=Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype,'srcObject');
+  const origPlay=video.play;
+  
+  // Cria o stream
+  try{
+    const stream=canvas.captureStream(25);
+    video.srcObject=stream;
+    video.muted=true;
+    try{video.play()}catch(e){}
+    atualizarStatus('✅ Vídeo substituído com sucesso!');
+    return true;
+  }catch(e){
+    atualizarStatus('❌ Erro: '+e.message);
+    return false;
   }
-  return false;
 }
 
-// ==========================================
-// 🔍 DETECÇÃO E INTERFACE
-// ==========================================
-
-function detectTarget(){
-  const selectors=['video','video[playsinline]','video[autoplay]','canvas','img[src*="blob:"]','img[role="img"]'];
+function findAndReplace(){
+  // Procura o vídeo pelos seletores que funcionavam
+  const selectors=[
+    'video#main-video',
+    'video',
+    'img[data-test-video="true"]'
+  ];
+  
   for(let s of selectors){
     const el=document.querySelector(s);
-    if(el)return{el:el,tipo:el.tagName,seletor:s};
+    if(el&&el.tagName==='VIDEO'){
+      replaceVideoElement(el);
+      return;
+    }
   }
-  return{el:document.body,tipo:'Nenhum encontrado',seletor:'body'};
+  atualizarStatus('⏳ Aguardando câmera... Abra primeiro');
 }
 
-function getBounds(target){
-  if(!target||!target.el)return{w:window.innerWidth,h:window.innerHeight};
-  const rect=target.el.getBoundingClientRect();
-  return{w:rect.width||window.innerWidth,h:rect.height||window.innerHeight};
+function observeForVideo(){
+  if(videoObserver)videoObserver.disconnect();
+  videoObserver=new MutationObserver(()=>{
+    if(!targetVideo)findAndReplace();
+  });
+  videoObserver.observe(document.body,{childList:true,subtree:true});
 }
 
-// 📱 STATUS
+// ==========================================
+// 📊 VARIÁVEIS E INTERFACE
+// ==========================================
+let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=100,noiseLevel=8;
+let objectUrl=null;
+
+// Status
 let statusDiv=document.createElement('div');
-statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:10px;z-index:2147483650;max-width:90vw';
+statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:11px;z-index:2147483650;max-width:90vw';
 document.body.appendChild(statusDiv);
 function atualizarStatus(texto){statusDiv.textContent='📱 '+texto;}
 
-// 🎛️ PAINEL
+// Painel
 let F=document.createElement('div');
 F.id=ID;
 F.style.cssText='position:fixed;top:50px;right:10px;width:170px;padding:10px;background:rgba(0,0,0,0.88);border-radius:14px;color:white;z-index:2147483647;font-size:13px;font-family:sans-serif;box-shadow:0 4px 20px rgba(0,0,0,0.6);pointer-events:auto';
@@ -145,62 +159,11 @@ minBtn.onclick=()=>{
   F.style.width=isMinimized?'60px':'170px';
 };
 
-// VARIÁVEIS GLOBAIS
-let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=75;
-let objectUrl=null;
-let alvo=null;
-
-// 🔄 ATUALIZA DETECÇÃO
-function refresh(){
-  alvo=detectTarget();
-  atualizarStatus(`Encontrado: ${alvo.tipo} | Zoom:${zoomLevel}%`);
-}
-
-// 📥 CARREGAR IMAGEM DA INTERNET
-let urlDiv=document.createElement('div');
-urlDiv.style.marginTop='6px';
-let urlInput=document.createElement('input');
-urlInput.type='text';
-urlInput.placeholder='Cole URL da imagem...';
-urlInput.style.width='100%';
-urlInput.style.padding='8px';
-urlInput.style.borderRadius='6px';
-urlInput.style.border='none';
-urlInput.style.fontSize='11px';
-let urlBtn=document.createElement('button');
-urlBtn.innerText='📷 Usar Imagem';
-urlBtn.style.width='100%';
-urlBtn.style.marginTop='5px';
-urlBtn.style.padding='8px';
-urlBtn.style.borderRadius='6px';
-urlBtn.style.border='none';
-urlBtn.style.background='#2196F3';
-urlBtn.style.color='white';
-urlBtn.style.fontSize='12px';
-urlBtn.style.cursor='pointer';
-urlBtn.onclick=()=>{
-  let url=urlInput.value.trim();
-  if(!url){atualizarStatus('⚠️ Digite um link!');return;}
-  let img=new Image();
-  img.crossOrigin='anonymous';
-  img.onload=()=>{
-    sourceImage=img;
-    if(!animationId)drawLoop();
-    startStream();
-  };
-  img.onerror=()=>atualizarStatus('❌ Link inválido!');
-  img.src=url;
-};
-urlDiv.appendChild(urlInput);
-urlDiv.appendChild(urlBtn);
-content.appendChild(urlDiv);
-
-// 📥 CARREGAR DA GALERIA
+// 📥 Carregar da Galeria
 let btnPhoto=document.createElement('button');
-btnPhoto.innerText='🖼️ Escolher da Galeria';
+btnPhoto.innerText='📷 Carregar Imagem';
 btnPhoto.style.width='100%';
-btnPhoto.style.marginTop='8px';
-btnPhoto.style.padding='9px';
+btnPhoto.style.padding='10px';
 btnPhoto.style.borderRadius='6px';
 btnPhoto.style.border='none';
 btnPhoto.style.background='#4CAF50';
@@ -218,8 +181,10 @@ btnPhoto.onclick=()=>{
     let img=new Image();
     img.onload=()=>{
       sourceImage=img;
+      isActive=true;
       if(!animationId)drawLoop();
-      startStream();
+      atualizarStatus('✅ Imagem pronta! Permita a câmera primeiro');
+      setTimeout(findAndReplace,500);
     };
     img.src=objectUrl;
   };
@@ -227,22 +192,25 @@ btnPhoto.onclick=()=>{
 };
 content.appendChild(btnPhoto);
 
-// 🔍 BOTÃO ATUALIZAR DETECÇÃO
-let detectBtn=document.createElement('button');
-detectBtn.innerText='🔍 Atualizar';
-detectBtn.style.width='100%';
-detectBtn.style.marginTop='8px';
-detectBtn.style.padding='8px';
-detectBtn.style.borderRadius='6px';
-detectBtn.style.border='none';
-detectBtn.style.background='#FF9800';
-detectBtn.style.color='white';
-detectBtn.style.fontSize='11px';
-detectBtn.style.cursor='pointer';
-detectBtn.onclick=()=>{refresh();findAndReplaceVideo();};
-content.appendChild(detectBtn);
+// 🔄 Atualizar
+let refreshBtn=document.createElement('button');
+refreshBtn.innerText='🔄 Reconectar';
+refreshBtn.style.width='100%';
+refreshBtn.style.marginTop='8px';
+refreshBtn.style.padding='8px';
+refreshBtn.style.borderRadius='6px';
+refreshBtn.style.border='none';
+refreshBtn.style.background='#FF9800';
+refreshBtn.style.color='white';
+refreshBtn.style.fontSize='11px';
+refreshBtn.style.cursor='pointer';
+refreshBtn.onclick=()=>{
+  findAndReplace();
+  atualizarStatus('🔄 Buscando vídeo...');
+};
+content.appendChild(refreshBtn);
 
-// ⬆️⬇️⬅️➡️ SETAS
+// ⬆️⬇️⬅️➡️
 let arrowGrid=document.createElement('div');
 arrowGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px';
 content.appendChild(arrowGrid);
@@ -255,14 +223,15 @@ function createArrow(txt,cb){
   return b;
 }
 arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('▲',()=>{offsetY-=8;refresh();}));
+arrowGrid.appendChild(createArrow('▲',()=>{offsetY-=8;}));
 arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('◀️',()=>{offsetX-=8;refresh();}));
-arrowGrid.appendChild(createArrow('●',()=>{offsetX=0;offsetY=0;refresh();}));
-arrowGrid.appendChild(createArrow('▶️',()=>{offsetX+=8;refresh();}));
-arrowGrid.appendChild(createArrow('▼',()=>{offsetY+=8;refresh();}));
+arrowGrid.appendChild(createArrow('◀️',()=>{offsetX-=8;}));
+arrowGrid.appendChild(createArrow('●',()=>{offsetX=0;offsetY=0;}));
+arrowGrid.appendChild(createArrow('▶️',()=>{offsetX+=8;}));
+arrowGrid.appendChild(document.createElement('div'));
+arrowGrid.appendChild(createArrow('▼',()=>{offsetY+=8;}));
 
-// 🎚️ SLIDERS
+// 🎚️ Sliders
 function createSlider(label,min,max,step,val,cb){
   let div=document.createElement('div');
   div.style.marginTop='8px';
@@ -282,31 +251,35 @@ function createSlider(label,min,max,step,val,cb){
   div.appendChild(l);div.appendChild(s);
   return div;
 }
-content.appendChild(createSlider('Zoom',50,200,5,100,v=>{zoomLevel=v;refresh();}));
-content.appendChild(createSlider('Transparência',10,100,5,75,v=>{opacityLevel=v;refresh();}));
+content.appendChild(createSlider('Zoom',50,200,5,100,v=>{zoomLevel=v;}));
+content.appendChild(createSlider('Transparência',10,100,5,100,v=>{opacityLevel=v;}));
+content.appendChild(createSlider('Ruído',0,30,1,8,v=>{noiseLevel=v;}));
 
-// 🔄 REDEFINIR
+// 🔄 Reset
 let resetBtn=document.createElement('button');
-resetBtn.innerText='Redefinir';
+resetBtn.innerText='Parar';
 resetBtn.style.width='100%';
 resetBtn.style.marginTop='8px';
 resetBtn.style.padding='8px';
 resetBtn.style.borderRadius='6px';
 resetBtn.style.border='none';
-resetBtn.style.background='#343a48';
+resetBtn.style.background='#d32f2f';
 resetBtn.style.color='white';
 resetBtn.style.fontSize='11px';
 resetBtn.style.cursor='pointer';
 resetBtn.onclick=()=>{
-  offsetX=0;offsetY=0;zoomLevel=100;opacityLevel=75;
+  isActive=false;
   sourceImage=null;
-  stopStream();
-  atualizarStatus('↺ Pronto para nova imagem');
+  if(targetVideo&&targetVideo.__painelControlled){
+    delete targetVideo.__painelControlled;
+    targetVideo=null;
+  }
+  atualizarStatus('⏹️ Parado. Carregue uma imagem');
 };
 content.appendChild(resetBtn);
 
-// 🚀 INICIALIZA
-refresh();
-atualizarStatus('✅ Pronto! Escolha uma imagem');
+// 🚀 Iniciar
+observeForVideo();
+atualizarStatus('✅ Pronto! Passo a passo: 1️⃣Permita câmera → 2️⃣Carregue imagem → 3️⃣Ative');
 })();
-  
+            

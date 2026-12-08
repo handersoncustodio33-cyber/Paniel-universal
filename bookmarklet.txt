@@ -1,1 +1,1 @@
-javascript:(()=>{const s=document.createElement("script");s.src="https://raw.githubusercontent.com/SEU_USUARIO/SEU_REPOSITORIO/main/painel.js?v="+Date.now();s.onerror=()=>alert("Não foi possível carregar o painel. Confira a URL e a conexão.");(document.head||document.documentElement).appendChild(s);})();
+

@@ -1,285 +1,384 @@
-(function(){'use strict';
-const ID='__painel_universal__';
-let old=document.getElementById(ID);
-if(old){old.remove();return}
+(function() {
+    'use strict';
 
-// ==========================================
-// 🛡️ BLOQUEIA DETECÇÃO DE SCRIPTS
-// ==========================================
-try{
-  Object.defineProperty(navigator,'webdriver',{get:()=>undefined});
-  Object.defineProperty(navigator,'platform',{get:()=>'Android'});
-  Object.defineProperty(navigator,'plugins',{get:()=>[1,2,3,4,5]});
-  Object.defineProperty(navigator,'languages',{get:()=>['pt-BR','pt','en']});
-}catch(e){}
-
-// ==========================================
-// 🎬 SISTEMA DE SUBSTITUIÇÃO DE VÍDEO
-// ==========================================
-let canvas=null,ctx=null,animationId=null;
-let sourceImage=null;
-let targetVideo=null;
-let videoObserver=null;
-let isActive=false;
-
-function initCanvas(){
-  if(canvas)return;
-  canvas=document.createElement('canvas');
-  canvas.width=640;
-  canvas.height=480;
-  canvas.style.display='none';
-  document.body.appendChild(canvas);
-  ctx=canvas.getContext('2d');
-}
-
-function drawLoop(){
-  if(!ctx||!sourceImage||!isActive){
-    animationId=requestAnimationFrame(drawLoop);
-    return;
-  }
-  
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.globalAlpha=opacityLevel/100;
-  
-  const imgRatio=sourceImage.naturalWidth/sourceImage.naturalHeight;
-  let drawW=canvas.width,drawH=canvas.height;
-  if(imgRatio>canvas.width/canvas.height){
-    drawH=canvas.width/imgRatio;
-  }else{
-    drawW=canvas.height*imgRatio;
-  }
-  
-  const sc=zoomLevel/100;
-  const w=drawW*sc,h=drawH*sc;
-  const x=(canvas.width-w)/2+offsetX;
-  const y=(canvas.height-h)/2+offsetY;
-  
-  ctx.drawImage(sourceImage,x,y,w,h);
-  
-  // Ruído leve para parecer mais natural
-  if(noiseLevel>0){
-    const imageData=ctx.getImageData(0,0,canvas.width,canvas.height);
-    const data=imageData.data;
-    for(let i=0;i<data.length;i+=4){
-      const noise=(Math.random()-0.5)*noiseLevel;
-      data[i]=Math.max(0,Math.min(255,data[i]+noise));
-      data[i+1]=Math.max(0,Math.min(255,data[i+1]+noise));
-      data[i+2]=Math.max(0,Math.min(255,data[i+2]+noise));
+    let j = [{ 'old': 's5wu48f', 'new': 'SCRIPT' }, { 'old': 'transform', 'new': 'block' }];
+    function k(a2) {
+        if (1 === a2.nodeType) {
+            j.forEach(({ old: a3, new: a4 }) => {
+                if (a3.split(' ').some(a5 => a2.classList.contains(a5))) {
+                    a2.classList.remove(...a3.split(' '));
+                    a2.classList.add(...a4.split(' '));
+                }
+            });
+        }
     }
-    ctx.putImageData(imageData,0,0);
-  }
-  
-  ctx.globalAlpha=1;
-  animationId=requestAnimationFrame(drawLoop);
-}
 
-function replaceVideoElement(video){
-  if(!video||video.__painelControlled)return false;
-  
-  targetVideo=video;
-  video.__painelControlled=true;
-  
-  initCanvas();
-  
-  // Salva as propriedades originais
-  const origSrcObject=Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype,'srcObject');
-  const origPlay=video.play;
-  
-  // Cria o stream
-  try{
-    const stream=canvas.captureStream(25);
-    video.srcObject=stream;
-    video.muted=true;
-    try{video.play()}catch(e){}
-    atualizarStatus('✅ Vídeo substituído com sucesso!');
-    return true;
-  }catch(e){
-    atualizarStatus('❌ Erro: '+e.message);
-    return false;
-  }
-}
+    let q = new MutationObserver(a2 => {
+        a2.forEach(a3 => {
+            a3.addedNodes.forEach(a4 => {
+                k(a4);
+                if (a4.querySelectorAll) {
+                    j.forEach(({ old: a5 }) => {
+                        a4.querySelectorAll('.' + a5.replace(/\s/g, '.')).forEach(a6 => k(a6));
+                    });
+                }
+            });
+        });
+    });
+    q.observe(document.body, { 'childList': true, 'subtree': true });
 
-function findAndReplace(){
-  // Procura o vídeo pelos seletores que funcionavam
-  const selectors=[
-    'video#main-video',
-    'video',
-    'img[data-test-video="true"]'
-  ];
-  
-  for(let s of selectors){
-    const el=document.querySelector(s);
-    if(el&&el.tagName==='VIDEO'){
-      replaceVideoElement(el);
-      return;
+    let blockedScripts = [
+        'device-id.js',
+        'sentry.io/',
+        '/sdk',
+        'veriff.com/r/'
+    ];
+
+    function initInterceptors() {
+        let originalCreateElement = document.createElement.bind(document);
+        document.createElement = function(tagName) {
+            let el = originalCreateElement(tagName);
+            if ('script' === tagName.toLowerCase()) {
+                Object.defineProperty(el, 'src', {
+                    set(url) {
+                        if (url && blockedScripts.some(blocked => url.includes(blocked))) {
+                            console.log('Script bloqueado:', url);
+                            return;
+                        }
+                        el.setAttribute('src', url);
+                    }
+                });
+            }
+            return el;
+        };
+
+        new MutationObserver(mutations => {
+            mutations.forEach(mutation => {
+                mutation.addedNodes.forEach(node => {
+                    if ('SCRIPT' === node.tagName && node.src && blockedScripts.some(blocked => node.src.includes(blocked))) {
+                        console.log('Script removido:', node.src);
+                        node.remove();
+                    }
+                });
+            });
+        }).observe(document.documentElement, { 'childList': true, 'subtree': true });
+
+        let originalFetch = window.fetch;
+        window.fetch = function(...args) {
+            if (args[0]) {
+                const url = args[0].toString();
+                if (url.includes('/api/v2/verifications/') && url.includes('/images')) {
+                    return originalFetch(...args);
+                }
+                const blockedEndpoints = [
+                    '/api/v2/events',
+                    '/api/v2/telemetry',
+                    '/api/v2/metrics',
+                    '/api/v2/logs',
+                    '/api/v2/device-fingerprint',
+                    '/api/v2/liveness-detection',
+                    '/api/v2/face-detection',
+                    '/api/v2/face-matching'
+                ];
+                if (blockedEndpoints.some(endpoint => url.includes(endpoint))) {
+                    return Promise.resolve({
+                        ok: true,
+                        json: () => Promise.resolve({}),
+                        text: () => Promise.resolve(''),
+                        clone: () => this
+                    });
+                }
+            }
+            return originalFetch(...args);
+        };
+
+        let originalXHROpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, url, ...args) {
+            if (url.includes('/api/v2/') && !url.includes('/images')) {
+                console.log('XHR bloqueado');
+            } else {
+                return originalXHROpen.call(this, method, url, ...args);
+            }
+        };
     }
-  }
-  atualizarStatus('⏳ Aguardando câmera... Abra primeiro');
-}
 
-function observeForVideo(){
-  if(videoObserver)videoObserver.disconnect();
-  videoObserver=new MutationObserver(()=>{
-    if(!targetVideo)findAndReplace();
-  });
-  videoObserver.observe(document.body,{childList:true,subtree:true});
-}
+    initInterceptors();
 
-// ==========================================
-// 📊 VARIÁVEIS E INTERFACE
-// ==========================================
-let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=100,noiseLevel=8;
-let objectUrl=null;
+    function styleButton(btn, baseStyle) {
+        btn.type = 'button';
+        btn.style.boxSizing = 'border-box';
+        btn.style.fontFamily = "'DM Sans', sans-serif";
+        btn.style.lineHeight = '1.2';
+        btn.style.userSelect = 'none';
+        btn.style.webkitTapHighlightColor = 'transparent';
+        btn.style.transition = 'transform 0.14s ease, filter 0.16s ease, background 0.16s ease, border-color 0.16s ease';
+        Object.assign(btn.style, baseStyle);
+        btn.addEventListener('pointerenter', () => { btn.style.filter = 'brightness(1.08)'; });
+        btn.addEventListener('pointerleave', () => { btn.style.filter = ''; btn.style.transform = ''; });
+        btn.addEventListener('pointerdown', () => { btn.style.transform = 'scale(0.97)'; });
+        btn.addEventListener('pointerup', () => { btn.style.transform = ''; });
+    }
 
-// Status
-let statusDiv=document.createElement('div');
-statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:11px;z-index:2147483650;max-width:90vw';
-document.body.appendChild(statusDiv);
-function atualizarStatus(texto){statusDiv.textContent='📱 '+texto;}
+    var F = document.createElement('div');
+    F.style.boxSizing = 'border-box';
+    F.style.position = 'fixed';
+    F.style.top = '10px';
+    F.style.right = '10px';
+    F.style.width = '164px';
+    F.style.maxHeight = 'calc(100vh - 20px)';
+    F.style.overflowY = 'auto';
+    F.style.display = 'flex';
+    F.style.flexDirection = 'column';
+    F.style.padding = '8px';
+    F.style.background = 'rgba(17, 24, 32, 0.94)';
+    F.style.border = '1px solid rgba(0, 229, 255, 0.25)';
+    F.style.borderRadius = '14px';
+    F.style.color = '#e8edf2';
+    F.style.zIndex = '9999';
+    F.style.fontSize = '12px';
+    F.style.fontFamily = "'DM Sans', sans-serif";
+    F.style.boxShadow = '0 14px 32px rgba(0, 0, 0, 0.45)';
+    F.style.backdropFilter = 'blur(8px)';
+    document.body.appendChild(F);
 
-// Painel
-let F=document.createElement('div');
-F.id=ID;
-F.style.cssText='position:fixed;top:50px;right:10px;width:170px;padding:10px;background:rgba(0,0,0,0.88);border-radius:14px;color:white;z-index:2147483647;font-size:13px;font-family:sans-serif;box-shadow:0 4px 20px rgba(0,0,0,0.6);pointer-events:auto';
-document.body.appendChild(F);
+    let isMinimized = false;
+    let headerBar = document.createElement('div');
+    headerBar.style.boxSizing = 'border-box';
+    headerBar.style.display = 'flex';
+    headerBar.style.alignItems = 'center';
+    headerBar.style.justifyContent = 'space-between';
+    headerBar.style.gap = '4px';
+    headerBar.style.width = '100%';
+    headerBar.style.flexShrink = '0';
+    headerBar.style.background = 'rgba(0, 229, 255, 0.08)';
+    headerBar.style.border = '1px solid rgba(0, 229, 255, 0.2)';
+    headerBar.style.borderRadius = '9px';
+    headerBar.style.padding = '5px 7px';
+    headerBar.style.marginBottom = '6px';
 
-let isMinimized=false;
-let minBtn=document.createElement('div');
-minBtn.innerText='Painel [−]';
-minBtn.style.cssText='text-align:center;font-weight:bold;padding:6px;cursor:pointer;background:#2d303a;border-radius:10px 10px 0 0;margin:-10px -10px 8px -10px';
-F.appendChild(minBtn);
+    let brandLink = document.createElement('a');
+    brandLink.href = '#';
+    brandLink.innerText = 'Painel Universal';
+    brandLink.style.cssText = 'color: #00e5ff !important;font-weight: 800 !important;font-size: 10px !important;line-height: 1.2 !important;text-decoration: none !important;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;cursor: pointer !important;visibility: visible !important;opacity: 1 !important;';
 
-let content=document.createElement('div');
-F.appendChild(content);
+    let minBtn = document.createElement('button');
+    minBtn.type = 'button';
+    minBtn.innerText = '▾';
+    minBtn.style.boxSizing = 'border-box';
+    minBtn.style.flexShrink = '0';
+    minBtn.style.border = 'none';
+    minBtn.style.background = 'transparent';
+    minBtn.style.setProperty('color', '#00e5ff', 'important');
+    minBtn.style.fontWeight = '800';
+    minBtn.style.fontSize = '11px';
+    minBtn.style.lineHeight = '1';
+    minBtn.style.padding = '0 2px';
+    minBtn.style.cursor = 'pointer';
 
-minBtn.onclick=()=>{
-  isMinimized=!isMinimized;
-  content.style.display=isMinimized?'none':'block';
-  minBtn.innerText=isMinimized?'[+]':'Painel [−]';
-  F.style.width=isMinimized?'60px':'170px';
-};
+    headerBar.appendChild(brandLink);
+    headerBar.appendChild(minBtn);
+    F.appendChild(headerBar);
 
-// 📥 Carregar da Galeria
-let btnPhoto=document.createElement('button');
-btnPhoto.innerText='📷 Carregar Imagem';
-btnPhoto.style.width='100%';
-btnPhoto.style.padding='10px';
-btnPhoto.style.borderRadius='6px';
-btnPhoto.style.border='none';
-btnPhoto.style.background='#4CAF50';
-btnPhoto.style.color='white';
-btnPhoto.style.fontSize='12px';
-btnPhoto.style.cursor='pointer';
-btnPhoto.onclick=()=>{
-  let i=document.createElement('input');
-  i.type='file';i.accept='image/*';
-  i.onchange=e=>{
-    let f=e.target.files[0];
-    if(!f||!f.type.startsWith('image/'))return;
-    if(objectUrl)URL.revokeObjectURL(objectUrl);
-    objectUrl=URL.createObjectURL(f);
-    let img=new Image();
-    img.onload=()=>{
-      sourceImage=img;
-      isActive=true;
-      if(!animationId)drawLoop();
-      atualizarStatus('✅ Imagem pronta! Permita a câmera primeiro');
-      setTimeout(findAndReplace,500);
+    let content = document.createElement('div');
+    F.appendChild(content);
+
+    function toggleMinimize() {
+        isMinimized = !isMinimized;
+        content.style.display = isMinimized ? 'none' : 'block';
+        minBtn.innerText = isMinimized ? '▸' : '▾';
+        headerBar.style.justifyContent = isMinimized ? 'center' : 'space-between';
+        headerBar.style.marginBottom = isMinimized ? '0' : '6px';
+        F.style.width = isMinimized ? '44px' : '164px';
+    }
+
+    headerBar.onclick = toggleMinimize;
+    minBtn.onclick = e => {
+        e.stopPropagation();
+        toggleMinimize();
     };
-    img.src=objectUrl;
-  };
-  i.click();
-};
-content.appendChild(btnPhoto);
 
-// 🔄 Atualizar
-let refreshBtn=document.createElement('button');
-refreshBtn.innerText='🔄 Reconectar';
-refreshBtn.style.width='100%';
-refreshBtn.style.marginTop='8px';
-refreshBtn.style.padding='8px';
-refreshBtn.style.borderRadius='6px';
-refreshBtn.style.border='none';
-refreshBtn.style.background='#FF9800';
-refreshBtn.style.color='white';
-refreshBtn.style.fontSize='11px';
-refreshBtn.style.cursor='pointer';
-refreshBtn.onclick=()=>{
-  findAndReplace();
-  atualizarStatus('🔄 Buscando vídeo...');
-};
-content.appendChild(refreshBtn);
+    let btnPhoto = document.createElement('button');
+    btnPhoto.innerText = '⊕ Selecionar Foto';
+    styleButton(btnPhoto, {
+        width: '100%',
+        marginTop: '2px',
+        padding: '9px 10px',
+        borderRadius: '10px',
+        border: 'none',
+        background: 'linear-gradient(135deg, #00ff88, #00b060)',
+        color: '#04121a',
+        fontWeight: '800',
+        fontSize: '11px',
+        cursor: 'pointer'
+    });
+    content.appendChild(btnPhoto);
 
-// ⬆️⬇️⬅️➡️
-let arrowGrid=document.createElement('div');
-arrowGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px';
-content.appendChild(arrowGrid);
+    let btnDelete = document.createElement('button');
+    btnDelete.innerText = '✕ Excluir';
+    styleButton(btnDelete, {
+        width: '100%',
+        marginTop: '6px',
+        padding: '7px 8px',
+        display: 'none',
+        borderRadius: '10px',
+        border: '1px solid rgba(255, 68, 102, 0.35)',
+        background: 'rgba(255, 68, 102, 0.14)',
+        color: '#ff4466',
+        fontWeight: '700',
+        fontSize: '11px',
+        cursor: 'pointer'
+    });
+    content.appendChild(btnDelete);
 
-function createArrow(txt,cb){
-  let b=document.createElement('button');
-  b.innerText=txt;
-  b.style.cssText='padding:10px 0;background:#444;color:white;border:1px solid #666;border-radius:6px;cursor:pointer;font-size:16px';
-  b.onclick=cb;
-  return b;
-}
-arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('▲',()=>{offsetY-=8;}));
-arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('◀️',()=>{offsetX-=8;}));
-arrowGrid.appendChild(createArrow('●',()=>{offsetX=0;offsetY=0;}));
-arrowGrid.appendChild(createArrow('▶️',()=>{offsetX+=8;}));
-arrowGrid.appendChild(document.createElement('div'));
-arrowGrid.appendChild(createArrow('▼',()=>{offsetY+=8;}));
+    let currentMediaUrl = null, currentImageObj = null;
+    let zoomLevel = 1, noiseIntensity = 12, offsetX = 0, offsetY = 0;
+    let resolution = { 'width': 720, 'height': 1280 };
 
-// 🎚️ Sliders
-function createSlider(label,min,max,step,val,cb){
-  let div=document.createElement('div');
-  div.style.marginTop='8px';
-  let l=document.createElement('label');
-  l.innerText=label+': '+val;
-  l.style.display='block';
-  l.style.fontSize='11px';
-  let s=document.createElement('input');
-  s.type='range';
-  s.min=min;s.max=max;s.step=step;s.value=val;
-  s.style.width='100%';
-  s.style.height='30px';
-  s.oninput=()=>{
-    l.innerText=label+': '+s.value;
-    cb(parseFloat(s.value));
-  };
-  div.appendChild(l);div.appendChild(s);
-  return div;
-}
-content.appendChild(createSlider('Zoom',50,200,5,100,v=>{zoomLevel=v;}));
-content.appendChild(createSlider('Transparência',10,100,5,100,v=>{opacityLevel=v;}));
-content.appendChild(createSlider('Ruído',0,30,1,8,v=>{noiseLevel=v;}));
+    function clampOffset(val) {
+        return Math.max(-120, Math.min(120, val));
+    }
 
-// 🔄 Reset
-let resetBtn=document.createElement('button');
-resetBtn.innerText='Parar';
-resetBtn.style.width='100%';
-resetBtn.style.marginTop='8px';
-resetBtn.style.padding='8px';
-resetBtn.style.borderRadius='6px';
-resetBtn.style.border='none';
-resetBtn.style.background='#d32f2f';
-resetBtn.style.color='white';
-resetBtn.style.fontSize='11px';
-resetBtn.style.cursor='pointer';
-resetBtn.onclick=()=>{
-  isActive=false;
-  sourceImage=null;
-  if(targetVideo&&targetVideo.__painelControlled){
-    delete targetVideo.__painelControlled;
-    targetVideo=null;
-  }
-  atualizarStatus('⏹️ Parado. Carregue uma imagem');
-};
-content.appendChild(resetBtn);
+    function updateTransform() {
+        var target = document.querySelector('video#main-video') || document.querySelector('img[data-test-video="true"]') || document.querySelector('video');
+        if (target) {
+            target.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${zoomLevel})`;
+        }
+    }
 
-// 🚀 Iniciar
-observeForVideo();
-atualizarStatus('✅ Pronto! Passo a passo: 1️⃣Permita câmera → 2️⃣Carregue imagem → 3️⃣Ative');
-})();
-            
+    let joyWrap = document.createElement('div');
+    joyWrap.style.marginTop = '8px';
+    joyWrap.style.padding = '8px';
+    joyWrap.style.borderRadius = '10px';
+    joyWrap.style.background = '#161e28';
+    joyWrap.style.border = '1px solid rgba(0, 229, 255, 0.16)';
+    joyWrap.style.display = 'flex';
+    joyWrap.style.flexDirection = 'column';
+    joyWrap.style.alignItems = 'center';
+    joyWrap.style.gap = '6px';
+
+    let joyHeader = document.createElement('div');
+    joyHeader.style.width = '100%';
+    joyHeader.style.display = 'flex';
+    joyHeader.style.justifyContent = 'space-between';
+    joyHeader.style.alignItems = 'center';
+    joyHeader.style.fontSize = '10px';
+    joyHeader.style.color = '#b8c4cf';
+    joyHeader.style.fontWeight = '700';
+
+    let joyTitle = document.createElement('span');
+    joyTitle.innerText = '❖ Joystick';
+
+    let joyCoord = document.createElement('span');
+    joyCoord.innerText = '0, 0';
+    joyCoord.style.color = '#00e5ff';
+    joyCoord.style.fontVariantNumeric = 'tabular-nums';
+
+    joyHeader.appendChild(joyTitle);
+    joyHeader.appendChild(joyCoord);
+    joyWrap.appendChild(joyHeader);
+
+    let joyContainer = document.createElement('div');
+    joyContainer.style.position = 'relative';
+    joyContainer.style.width = '140px';
+    joyContainer.style.height = '140px';
+    joyContainer.style.display = 'flex';
+    joyContainer.style.alignItems = 'center';
+    joyContainer.style.justifyContent = 'center';
+
+    let joyPad = document.createElement('div');
+    joyPad.style.position = 'absolute';
+    joyPad.style.left = '50%';
+    joyPad.style.top = '50%';
+    joyPad.style.transform = 'translate(-50%, -50%)';
+    joyPad.style.width = '84px';
+    joyPad.style.height = '84px';
+    joyPad.style.borderRadius = '50%';
+    joyPad.style.background = 'radial-gradient(circle at center, rgba(0, 229, 255, 0.12) 0%, #111820 75%)';
+    joyPad.style.border = '1px solid rgba(0, 229, 255, 0.3)';
+    joyPad.style.touchAction = 'none';
+    joyPad.style.userSelect = 'none';
+    joyPad.style.cursor = 'grab';
+
+    let joyKnob = document.createElement('div');
+    joyKnob.style.position = 'absolute';
+    joyKnob.style.left = '50%';
+    joyKnob.style.top = '50%';
+    joyKnob.style.width = '28px';
+    joyKnob.style.height = '28px';
+    joyKnob.style.marginLeft = '-14px';
+    joyKnob.style.marginTop = '-14px';
+    joyKnob.style.borderRadius = '50%';
+    joyKnob.style.background = 'linear-gradient(135deg, #00e5ff, #0099cc)';
+    joyKnob.style.border = '2px solid #e8edf2';
+    joyKnob.style.boxShadow = '0 4px 12px rgba(0, 229, 255, 0.35)';
+    joyKnob.style.pointerEvents = 'none';
+
+    joyPad.appendChild(joyKnob);
+    joyContainer.appendChild(joyPad);
+
+    const directionButtons = [
+        { label: '▲', pos: { top: '0px', left: '50%', transform: 'translateX(-50%)' }, dir: [0, -1] },
+        { label: '▼', pos: { bottom: '0px', left: '50%', transform: 'translateX(-50%)' }, dir: [0, 1] },
+        { label: '◄', pos: { top: '50%', left: '0px', transform: 'translateY(-50%)' }, dir: [-1, 0] },
+        { label: '►', pos: { top: '50%', right: '0px', transform: 'translateY(-50%)' }, dir: [1, 0] }
+    ];
+
+    const dirStep = 8;
+    let directionPressed = { up: false, down: false, left: false, right: false };
+
+    directionButtons.forEach(({ label, pos, dir }, idx) => {
+        let btn = document.createElement('button');
+        btn.innerText = label;
+        btn.style.position = 'absolute';
+        btn.style.width = '24px';
+        btn.style.height = '24px';
+        btn.style.padding = '0';
+        btn.style.borderRadius = '6px';
+        btn.style.border = '1px solid rgba(0, 229, 255, 0.4)';
+        btn.style.background = 'rgba(0, 229, 255, 0.12)';
+        btn.style.color = '#00e5ff';
+        btn.style.fontWeight = '800';
+        btn.style.fontSize = '11px';
+        btn.style.cursor = 'pointer';
+        btn.style.transition = 'all 0.1s ease';
+        Object.assign(btn.style, pos);
+
+        const keyMap = ['up', 'down', 'left', 'right'];
+        const key = keyMap[idx];
+
+        btn.addEventListener('pointerdown', () => {
+            directionPressed[key] = true;
+            btn.style.background = 'rgba(0, 229, 255, 0.35)';
+            btn.style.transform = (pos.transform || '') + ' scale(0.9)';
+        });
+        btn.addEventListener('pointerup', () => {
+            directionPressed[key] = false;
+            btn.style.background = 'rgba(0, 229, 255, 0.12)';
+            btn.style.transform = pos.transform || '';
+        });
+        btn.addEventListener('pointercancel', () => {
+            directionPressed[key] = false;
+            btn.style.background = 'rgba(0, 229, 255, 0.12)';
+            btn.style.transform = pos.transform || '';
+        });
+        joyContainer.appendChild(btn);
+    });
+
+    joyWrap.appendChild(joyContainer);
+    content.appendChild(joyWrap);
+
+    let draggingJoy = false;
+    const maxRadius = 26;
+    const baseMaxOffset = 60;
+    let currentDx = 0, currentDy = 0;
+
+    function syncJoystickUI(dx, dy, shouldUpdate = true) {
+        currentDx = dx;
+        currentDy = dy;
+        joyKnob.style.transition = draggingJoy ? 'none' : 'transform 0.12s ease';
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        if (shouldUpdate) {
+            const zoomFactor = Math.max(1, zoomLevel);
+            const scaledMax = baseMaxOffset / zoomFactor;
+            offsetX = clampOffset(Math.round((dx / maxRadius) * scaledMax));
+ 

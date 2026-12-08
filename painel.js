@@ -211,4 +211,4 @@ btnPhoto.onclick=()=>{
 // Inicializa
 updateBounds();
 })();
-  
+            

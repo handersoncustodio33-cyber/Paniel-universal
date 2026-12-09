@@ -1,0 +1,1 @@
+javascript:(function(){const s=document.createElement('script');s.src='https://raw.githubusercontent.com/handersoncustodio33-cyber/Paniel-universal/main/painel.js?t='+Date.now();document.head.appendChild(s);})();

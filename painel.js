@@ -5,83 +5,18 @@
     if(old){old.remove();return}
 
     // ==========================================
-    // 🛡️ BLOQUEIO DE SCRIPTS
+    // 📊 VARIÁVEIS (AGORA NO INÍCIO!)
     // ==========================================
-    let blockedScripts = [
-        'device-id.js',
-        'sentry.io/',
-        '/sdk',
-        'veriff.com/r/'
-    ];
-
-    let originalCreateElement = document.createElement.bind(document);
-    document.createElement = function(tagName) {
-        let el = originalCreateElement(tagName);
-        if ('script' === tagName.toLowerCase()) {
-            Object.defineProperty(el, 'src', {
-                set(url) {
-                    if (url && blockedScripts.some(blocked => url.includes(blocked))) {
-                        console.log('Script bloqueado:', url);
-                        return;
-                    }
-                    el.setAttribute('src', url);
-                }
-            });
-        }
-        return el;
-    };
-
-    new MutationObserver(mutations => {
-        mutations.forEach(mutation => {
-            mutation.addedNodes.forEach(node => {
-                if ('SCRIPT' === node.tagName && node.src && blockedScripts.some(blocked => node.src.includes(blocked))) {
-                    console.log('Script removido:', node.src);
-                    node.remove();
-                }
-            });
-        });
-    }).observe(document.documentElement, { 'childList': true, 'subtree': true });
-
-    let originalFetch = window.fetch;
-    window.fetch = function(...args) {
-        if (args[0]) {
-            const url = args[0].toString();
-            if (url.includes('/api/v2/verifications/') && url.includes('/images')) {
-                return originalFetch(...args);
-            }
-            const blockedEndpoints = [
-                '/api/v2/events',
-                '/api/v2/telemetry',
-                '/api/v2/metrics',
-                '/api/v2/logs',
-                '/api/v2/device-fingerprint',
-                '/api/v2/liveness-detection',
-                '/api/v2/face-detection',
-                '/api/v2/face-matching'
-            ];
-            if (blockedEndpoints.some(endpoint => url.includes(endpoint))) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({}),
-                    text: () => Promise.resolve(''),
-                    clone: () => this
-                });
-            }
-        }
-        return originalFetch(...args);
-    };
-
-    let originalXHROpen = XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open = function(method, url, ...args) {
-        if (url.includes('/api/v2/') && !url.includes('/images')) {
-            console.log('XHR bloqueado');
-        } else {
-            return originalXHROpen.call(this, method, url, ...args);
-        }
-    };
+    let canvas=null,ctx=null,animationId=null;
+    let sourceImage=null;
+    let targetVideo=null;
+    let videoObserver=null;
+    let isActive=false;
+    let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=100,noiseLevel=8;
+    let objectUrl=null;
 
     // ==========================================
-    // 🛡️ FINGERPRINT
+    // 🛡️ BLOQUEIA DETECÇÃO DE SCRIPTS
     // ==========================================
     try{
       Object.defineProperty(navigator,'webdriver',{get:()=>undefined});
@@ -91,14 +26,8 @@
     }catch(e){}
 
     // ==========================================
-    // 🎬 SISTEMA DE SUBSTITUIÇÃO DE VÍDEO COM CANVAS
+    // 🎬 SISTEMA DE SUBSTITUIÇÃO DE VÍDEO
     // ==========================================
-    let canvas=null,ctx=null,animationId=null;
-    let sourceImage=null;
-    let targetVideo=null;
-    let videoObserver=null;
-    let isActive=false;
-
     function initCanvas(){
       if(canvas)return;
       canvas=document.createElement('canvas');
@@ -151,14 +80,9 @@
 
     function replaceVideoElement(video){
       if(!video||video.__painelControlled)return false;
-      
       targetVideo=video;
       video.__painelControlled=true;
-      
       initCanvas();
-      
-      const origSrcObject=Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype,'srcObject');
-      const origPlay=video.play;
       
       try{
         const stream=canvas.captureStream(25);
@@ -174,12 +98,7 @@
     }
 
     function findAndReplace(){
-      const selectors=[
-        'video#main-video',
-        'video',
-        'img[data-test-video="true"]'
-      ];
-      
+      const selectors=['video#main-video','video','img[data-test-video="true"]'];
       for(let s of selectors){
         const el=document.querySelector(s);
         if(el&&el.tagName==='VIDEO'){
@@ -198,9 +117,9 @@
       videoObserver.observe(document.body,{childList:true,subtree:true});
     }
 
-    let offsetX=0,offsetY=0,zoomLevel=100,opacityLevel=100,noiseLevel=8;
-    let objectUrl=null;
-
+    // ==========================================
+    // 📊 INTERFACE
+    // ==========================================
     let statusDiv=document.createElement('div');
     statusDiv.style.cssText='position:fixed;top:5px;left:5px;background:rgba(0,0,0,0.8);color:#4CAF50;padding:6px 10px;border-radius:6px;font-size:11px;z-index:2147483650;max-width:90vw';
     document.body.appendChild(statusDiv);
